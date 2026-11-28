@@ -16,7 +16,15 @@ database = client[DATABASE_NAME]
 
 async def connect_to_mongodb():
     await client.admin.command("ping")
+
+    await database["users"].create_index(
+        "email",
+        unique=True,
+        name="unique_user_email",
+    )
+
     print("MongoDB conectado com sucesso!")
+    print("Índice único de e-mail configurado!")
 
 
 async def close_mongodb_connection():

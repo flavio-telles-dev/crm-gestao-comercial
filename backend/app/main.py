@@ -3,6 +3,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.routers.users import router as users_router
+
+from app.routers.auth import router as auth_router
+
 from app.database.connection import (
     connect_to_mongodb,
     close_mongodb_connection,
@@ -22,6 +26,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+app.include_router(users_router)
+app.include_router(auth_router)
 
 
 @app.get("/")
