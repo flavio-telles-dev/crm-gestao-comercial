@@ -91,3 +91,19 @@ async def get_current_user(
         raise credentials_exception
 
     return user
+
+
+def require_roles(*allowed_roles: str):
+    async def role_checker(
+        current_user: dict = Depends(get_current_user),
+    ) -> dict:
+        if current_user.get("role") not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Você não tem permissão para acessar este recurso.",
+            )
+
+        return current_user
+
+    return role_checker
+
