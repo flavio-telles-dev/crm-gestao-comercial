@@ -11,6 +11,16 @@ from app.database.connection import database
 from app.schemas.user import UserCreate, UserUpdate
 
 
+def serialize_user(user: dict) -> dict:
+    return {
+        "id": str(user["_id"]),
+        "name": user["name"],
+        "email": user["email"],
+        "role": user["role"],
+        "is_active": user["is_active"],
+    }
+
+
 async def create_user(user_data: UserCreate) -> dict:
     users_collection = database["users"]
 
@@ -44,13 +54,9 @@ async def create_user(user_data: UserCreate) -> dict:
             detail="Este e-mail já está cadastrado.",
         )
 
-    return {
-        "id": str(result.inserted_id),
-        "name": user_document["name"],
-        "email": user_document["email"],
-        "role": user_document["role"],
-        "is_active": user_document["is_active"],
-    }
+    user_document["_id"] = result.inserted_id
+
+    return serialize_user(user_document)
 
 
 async def list_users() -> list[dict]:
@@ -64,15 +70,28 @@ async def list_users() -> list[dict]:
     users = []
 
     async for user in cursor:
-        users.append({
-            "id": str(user["_id"]),
-            "name": user["name"],
-            "email": user["email"],
-            "role": user["role"],
-            "is_active": user["is_active"],
-        })
+        users.append(serialize_user(user))
 
     return users
+
+
+async def list_salespeople() -> list[dict]:
+    users_collection = database["users"]
+
+    cursor = users_collection.find(
+        {
+            "role": "salesperson",
+            "is_active": True,
+        },
+        {"hashed_password": 0},
+    ).sort("name", 1)
+
+    salespeople = []
+
+    async for user in cursor:
+        salespeople.append(serialize_user(user))
+
+    return salespeople
 
 
 async def update_user(
@@ -123,10 +142,4 @@ async def update_user(
         {"hashed_password": 0},
     )
 
-    return {
-        "id": str(updated_user["_id"]),
-        "name": updated_user["name"],
-        "email": updated_user["email"],
-        "role": updated_user["role"],
-        "is_active": updated_user["is_active"],
-    }
+    return serialize_user(updated_user)

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from app.routers.users import router as users_router
 from app.routers.auth import router as auth_router
 from app.routers.clients import router as clients_router
+from app.routers.opportunities import router as opportunities_router
 
 from app.database.connection import (
     connect_to_mongodb,
@@ -34,6 +35,7 @@ app = FastAPI(
 app.include_router(users_router)
 app.include_router(auth_router)
 app.include_router(clients_router)
+app.include_router(opportunities_router)
 
 
 @app.get("/")
@@ -49,3 +51,4 @@ async def health_check():
     return {
         "status": "healthy",
     }
+

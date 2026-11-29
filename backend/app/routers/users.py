@@ -3,7 +3,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import get_current_user, require_roles
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
-from app.services.user_service import create_user, list_users, update_user
+from app.services.user_service import (
+    create_user,
+    list_users,
+    list_salespeople,
+    update_user,
+)
 
 
 router = APIRouter(
@@ -17,7 +22,10 @@ router = APIRouter(
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def register_user(user_data: UserCreate):
+async def register_user(
+    user_data: UserCreate,
+    current_user: dict = Depends(require_roles("admin")),
+):
     return await create_user(user_data)
 
 
@@ -28,6 +36,15 @@ async def register_user(user_data: UserCreate):
 )
 async def get_users():
     return await list_users()
+
+
+@router.get(
+    "/salespeople",
+    response_model=list[UserResponse],
+    dependencies=[Depends(require_roles("admin", "manager"))],
+)
+async def get_salespeople():
+    return await list_salespeople()
 
 
 @router.patch(
