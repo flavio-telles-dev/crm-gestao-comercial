@@ -15,7 +15,19 @@ def get_client_access_filter(current_user: dict) -> dict:
         return {}
 
     if role == "salesperson":
-        return {"owner_id": str(current_user["_id"])}
+        user_id = str(current_user["_id"])
+
+        return {
+            "$or": [
+                {"responsible_user_id": user_id},
+                {
+                    "responsible_user_id": {
+                        "$exists": False
+                    },
+                    "owner_id": user_id,
+                },
+            ]
+        }
 
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
@@ -33,21 +45,86 @@ def serialize_client(client: dict) -> dict:
         "document": client.get("document"),
         "notes": client.get("notes"),
         "owner_id": client["owner_id"],
+        "responsible_user_id": client.get("responsible_user_id"),
         "is_active": client["is_active"],
         "created_at": client["created_at"],
         "updated_at": client["updated_at"],
     }
 
 
+async def validate_salesperson(user_id: str) -> dict:
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vendedor inválido.",
+        )
+
+    salesperson = await database["users"].find_one({
+        "_id": ObjectId(user_id),
+        "role": "salesperson",
+        "is_active": True,
+    })
+
+    if not salesperson:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="O vendedor selecionado não existe ou está inativo.",
+        )
+
+    return salesperson
+
+
+async def resolve_responsible_user(
+    responsible_user_id: str | None,
+    current_user: dict,
+) -> str:
+    role = current_user.get("role")
+
+    if role == "salesperson":
+        if responsible_user_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Vendedores não podem atribuir clientes a outros usuários.",
+            )
+
+        return str(current_user["_id"])
+
+    if role in ("admin", "manager"):
+        if not responsible_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selecione o vendedor responsável pelo cliente.",
+            )
+
+        await validate_salesperson(responsible_user_id)
+
+        return responsible_user_id
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Você não tem permissão para cadastrar clientes.",
+    )
+
+
 async def create_client(
     client_data: ClientCreate,
     current_user: dict,
 ) -> dict:
+    responsible_user_id = await resolve_responsible_user(
+        client_data.responsible_user_id,
+        current_user,
+    )
+
     now = datetime.now(timezone.utc)
 
+    client_values = client_data.model_dump(
+        exclude={"responsible_user_id"}
+    )
+
     client_document = {
-        **client_data.model_dump(),
+        **client_values,
         "owner_id": str(current_user["_id"]),
+        "responsible_user_id": responsible_user_id,
         "is_active": True,
         "created_at": now,
         "updated_at": now,
@@ -144,12 +221,6 @@ async def update_client(
         exclude_unset=True,
     )
 
-    if not update_data:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Informe pelo menos um campo para atualizar.",
-        )
-
     access_filter = get_client_access_filter(current_user)
 
     query = {
@@ -157,6 +228,23 @@ async def update_client(
         "is_active": True,
         **access_filter,
     }
+
+    if "responsible_user_id" in update_data:
+        if current_user.get("role") not in ("admin", "manager"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Somente administrador ou gerente pode alterar o vendedor responsável.",
+            )
+
+        await validate_salesperson(
+            update_data["responsible_user_id"]
+        )
+
+    if not update_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe pelo menos um campo para atualizar.",
+        )
 
     update_data["updated_at"] = datetime.now(timezone.utc)
 

@@ -44,6 +44,7 @@ def serialize_opportunity(opportunity: dict) -> dict:
     }
 
 
+
 async def validate_client_access(
     client_id: str,
     current_user: dict,
@@ -60,7 +61,16 @@ async def validate_client_access(
     }
 
     if current_user.get("role") == "salesperson":
-        access_filter["owner_id"] = str(current_user["_id"])
+        user_id = str(current_user["_id"])
+
+        access_filter["$or"] = [
+            {"responsible_user_id": user_id},
+            {
+                "responsible_user_id": {"$exists": False},
+                "owner_id": user_id,
+            },
+        ]
+
     elif current_user.get("role") not in ("admin", "manager"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -76,6 +86,7 @@ async def validate_client_access(
         )
 
     return client
+
 
 
 async def validate_responsible_user(

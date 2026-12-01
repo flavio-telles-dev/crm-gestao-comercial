@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from bson import ObjectId
 from dotenv import load_dotenv
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
@@ -65,6 +65,7 @@ def decode_access_token(token: str) -> dict:
 
 
 async def get_current_user(
+    response: Response,
     token: str = Depends(oauth2_scheme),
 ) -> dict:
     credentials_exception = HTTPException(
@@ -90,6 +91,11 @@ async def get_current_user(
     if not user or not user.get("is_active", False):
         raise credentials_exception
 
+    # Renova o token após cada requisição autenticada.
+    renewed_token = create_access_token(user_id)
+
+    response.headers["X-New-Access-Token"] = renewed_token
+
     return user
 
 
@@ -106,4 +112,3 @@ def require_roles(*allowed_roles: str):
         return current_user
 
     return role_checker
-
